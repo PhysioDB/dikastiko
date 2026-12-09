@@ -6,6 +6,10 @@
 <meta name="theme-color" content="#3b4cca">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Κλήσεις">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Δικαστικές Κλήσεις</title>
 <meta name="claude:search" content="Ημερολόγιο δικασίμων με φάκελο υπόθεσης: μηνιαίο ημερολόγιο με συντομογραφίες δικαστηρίων, λίστα κλήσεων, πορεία αναβολών, επισήμανση συγκρούσεων. Σε λειτουργία επίδειξης με ενδεικτικά δεδομένα. Court docket calendar.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -32,6 +36,11 @@ h1,h2,h3{font-family:'Inter Tight',Inter,sans-serif;line-height:1.1;margin:0}
 .tag button{border:0;background:none;font-size:13px;padding:5px 10px;min-height:34px;text-align:left}.tag button b{color:var(--a);margin-right:4px}.tag button:hover{background:var(--aS)}.tag .tx{padding:0 10px;color:var(--mut);border-left:1px solid var(--line)}
 .dh .sub{font-size:18px;font-weight:600;margin:4px 0 6px}
 @media(max-width:700px){.g3,.g21{grid-template-columns:1fr}.tag button{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
+body.locked #root,body.locked .banner{visibility:hidden}
+#lock{position:fixed;inset:0;z-index:30;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:20px;overflow:auto}
+.lk{text-align:center;max-width:340px;width:100%}.lki{font-size:40px}.lk h2{font-size:26px;margin:6px 0}.lkerr{color:var(--red);font-weight:600}
+.dots{display:flex;gap:14px;justify-content:center;margin:18px 0 22px}.dots i{width:16px;height:16px;border-radius:50%;border:2px solid var(--a)}.dots i.on{background:var(--a)}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;justify-items:center}.pad button{width:76px;height:76px;border-radius:50%;border:0;background:#fff;font:600 28px 'Inter Tight';box-shadow:0 1px 3px #0000001a}.pad button:active{background:var(--aS)}
 /* layout */
 .app{display:grid;grid-template-columns:400px minmax(0,1fr);gap:16px;max-width:1280px;margin:0 auto;padding:16px max(3vw,12px);align-items:start}
 .lp{position:sticky;top:16px;display:grid;gap:12px;max-height:calc(100vh - 32px);overflow:auto;padding:2px 2px 8px}
@@ -105,6 +114,7 @@ h1,h2,h3{font-family:'Inter Tight',Inter,sans-serif;line-height:1.1;margin:0}
 </head>
 <body>
 <div id="root"><p class="mut" style="text-align:center;margin-top:20vh">Φόρτωση…</p></div>
+<div id="lock" hidden></div>
 <div class="ov" id="ov" role="dialog" aria-modal="true"><div class="card" id="ovc"></div></div>
 <div class="toast" id="toast" role="status"></div>
 <script type="module">
@@ -225,7 +235,7 @@ function left(){return `<div class="card"><div class="lh"><h1>Δικαστικέ
  <div class="fl" id="fl">${[['up','Επερχόμενες'],['cf','Συγκρούσεις'],['past','Παρελθούσες'],['all','Όλες']].map(([k,l])=>`<button data-f="${k}" aria-pressed="${!day&&filt===k}">${l}</button>`).join('')}</div>
  ${day?`<p class="sm" style="margin:0 4px">Ημέρα ${dmy(day)}, ${wd(day)} · <button class="lnk" data-clearday style="min-height:0;padding:0">εμφάνιση όλων</button></p>`:''}
  <div class="card" id="list">${list()}</div>
- <div class="tools"><button class="btn" id="xcsv">Εξαγωγή Excel</button><button class="btn" id="xjson">Αντίγραφο JSON</button><button class="btn" id="ijson">Επαναφορά JSON</button><input type="file" id="ifile" accept=".json,application/json" hidden></div>
+ <div class="tools"><button class="btn" id="xcsv">Εξαγωγή Excel</button><button class="btn" id="xjson">Αντίγραφο JSON</button><button class="btn" id="ijson">Επαναφορά JSON</button><button class="btn" id="lockset">🔒 Κλείδωμα</button><input type="file" id="ifile" accept=".json,application/json" hidden></div>
  <div class="user">${demo?'Λειτουργία επίδειξης: οι αλλαγές δεν αποθηκεύονται.':user?`Συνδεδεμένος: ${esc(user.email)} <button class="lnk" id="logout" style="min-height:0;padding:0">Αποσύνδεση</button>`:''} <span id="sync"></span></div>`}
 /* ---------- detail ---------- */
 const ul=a=>arr(a).length?`<ul>${arr(a).map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'<p class="mut">—</p>';
@@ -328,6 +338,46 @@ function exportCSV(){const H=['Κατάστημα','ΓΑΔ','Αριθμ. κλή�
 function exportJSON(){download('dikastiko-imerologio-'+today()+'.json',JSON.stringify(C.map(({createdAt,updatedAt,...c})=>c),null,1),'application/json')}
 async function importJSON(file){let a;try{a=JSON.parse(await file.text());if(!Array.isArray(a))throw 0}catch(e){toast('Μη έγκυρο αρχείο JSON');return}
  let n=0;for(const x of a){if(!x||typeof x!=='object')continue;const c=upgrade(x);if(!c.id)c.id=store.newId();store.save(c).catch(()=>{});n++}toast('Επαναφέρθηκαν '+n+' κλήσεις')}
+/* ---------- app lock: PIN + fingerprint (per device) ---------- */
+const LK='dk-lock-v1';
+const lockCfg=()=>{try{return JSON.parse(localStorage.getItem(LK)||'null')}catch(e){return null}};
+const setLockCfg=v=>{try{v?localStorage.setItem(LK,JSON.stringify(v)):localStorage.removeItem(LK)}catch(e){}};
+const b64=buf=>btoa(String.fromCharCode(...new Uint8Array(buf))),unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function hashPin(pin,salt){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pin),'PBKDF2',false,['deriveBits']);return b64(await crypto.subtle.deriveBits({name:'PBKDF2',salt:unb64(salt),iterations:150000,hash:'SHA-256'},k,256))}
+async function bioAvailable(){try{return !!window.PublicKeyCredential&&await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()}catch(e){return false}}
+async function bioRegister(){const c=await navigator.credentials.create({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)),rp:{name:'Δικαστικές Κλήσεις'},user:{id:crypto.getRandomValues(new Uint8Array(16)),name:user?.email||'demo',displayName:user?.displayName||'Δικαστικές Κλήσεις'},pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],authenticatorSelection:{authenticatorAttachment:'platform',userVerification:'required',residentKey:'discouraged'},timeout:60000,attestation:'none'}});return b64(c.rawId)}
+async function bioVerify(id){await navigator.credentials.get({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)),allowCredentials:[{type:'public-key',id:unb64(id)}],userVerification:'required',timeout:60000}});return true}
+let locked=false,pinBuf='',hiddenAt=0;
+function lockNow(){const cfg=lockCfg();if(!cfg||locked)return;locked=true;pinBuf='';document.body.classList.add('locked');$('#lock').hidden=false;drawLock();if(cfg.cred)setTimeout(tryBio,300)}
+function unlock(){locked=false;pinBuf='';document.body.classList.remove('locked');$('#lock').hidden=true;const c=lockCfg();if(c&&c.fails){c.fails=0;setLockCfg(c)}}
+function drawLock(msg){const cfg=lockCfg();if(!cfg)return unlock();
+ $('#lock').innerHTML=`<div class="lk"><div class="lki">🔒</div><h2>Δικαστικές Κλήσεις</h2><p class="mut">${msg?`<span class="lkerr">${esc(msg)}</span>`:'Εισαγάγετε το PIN σας'}</p>
+ <div class="dots">${Array.from({length:cfg.len},(_,i)=>`<i class="${i<pinBuf.length?'on':''}"></i>`).join('')}</div>
+ <div class="pad">${[1,2,3,4,5,6,7,8,9].map(n=>`<button data-pin="${n}">${n}</button>`).join('')}${cfg.cred?`<button data-bio aria-label="Δακτυλικό αποτύπωμα">☝</button>`:'<span></span>'}<button data-pin="0">0</button><button data-pindel aria-label="Διαγραφή">⌫</button></div>
+ ${cfg.cred?'<button class="btn" data-bio style="margin-top:14px">Ξεκλείδωμα με δακτυλικό αποτύπωμα</button>':''}
+ <button class="lnk" data-forgot>Ξέχασα το PIN</button></div>`}
+async function tryBio(){const cfg=lockCfg();if(!cfg?.cred||!locked)return;try{await bioVerify(cfg.cred);unlock()}catch(e){}}
+async function pinKey(d){const cfg=lockCfg();if(!cfg)return;pinBuf+=d;drawLock();if(pinBuf.length<cfg.len)return;
+ const ok=await hashPin(pinBuf,cfg.salt)===cfg.hash;if(ok)return unlock();
+ cfg.fails=(cfg.fails||0)+1;setLockCfg(cfg);pinBuf='';
+ if(cfg.fails>=5){forgotPin(true);return}drawLock('Λάθος PIN. Απομένουν '+(5-cfg.fails)+' προσπάθειες.')}
+async function forgotPin(tooMany){setLockCfg(null);unlock();toast(tooMany?'Πολλές λάθος προσπάθειες: συνδεθείτε ξανά με Google':'Συνδεθείτε ξανά με Google και ορίστε νέο PIN');if(!demo&&store?.logout)await store.logout()}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)hiddenAt=Date.now();else if(hiddenAt&&Date.now()-hiddenAt>60000)lockNow()});
+document.addEventListener('keydown',e=>{if(!locked)return;if(/^\d$/.test(e.key))pinKey(e.key);else if(e.key==='Backspace'){pinBuf=pinBuf.slice(0,-1);drawLock()}});
+async function openLockSettings(){const cfg=lockCfg(),bio=await bioAvailable();
+ $('#ovc').innerHTML=cfg?`<h2 style="font-size:24px">Κλείδωμα εφαρμογής</h2><p>Ενεργό σε αυτή τη συσκευή${cfg.cred?', με δακτυλικό αποτύπωμα':''}.</p>
+ <div class="f"><label for="lk-cur">Τρέχον PIN, για αλλαγές</label><input id="lk-cur" type="password" inputmode="numeric" autocomplete="off" maxlength="6"></div><p class="err" id="lk-err"></p>
+ <div class="fa" style="justify-content:flex-start;position:static"><button class="btn" data-lkchange>Αλλαγή PIN</button>${bio?`<button class="btn" data-lkbio>${cfg.cred?'Χωρίς δακτυλικό':'Με δακτυλικό αποτύπωμα'}</button>`:''}<button class="btn dan" data-lkoff>Απενεργοποίηση</button><button class="btn ghost" data-ovx>Κλείσιμο</button></div>`
+ :`<h2 style="font-size:24px">Κλείδωμα εφαρμογής</h2><p class="sm mut">Η εφαρμογή θα ζητά PIN κάθε φορά που ανοίγει, και όταν επιστρέφετε σε αυτήν μετά από πάνω από 1 λεπτό. Ισχύει μόνο σε αυτή τη συσκευή: ορίστε το χωριστά σε κινητό και υπολογιστή.</p>
+ <div class="g2"><div class="f"><label for="lk-p1">Νέο PIN (4 έως 6 ψηφία)</label><input id="lk-p1" type="password" inputmode="numeric" autocomplete="new-password" maxlength="6"></div><div class="f"><label for="lk-p2">Ξανά το PIN</label><input id="lk-p2" type="password" inputmode="numeric" autocomplete="new-password" maxlength="6"></div></div>
+ ${bio?'<label style="display:flex;gap:10px;align-items:center;min-height:44px"><input type="checkbox" id="lk-bio" checked style="width:22px;height:22px"> Ξεκλείδωμα και με δακτυλικό αποτύπωμα</label>':'<p class="sm mut">Αυτή η συσκευή ή ο browser δεν υποστηρίζει δακτυλικό αποτύπωμα· θα χρησιμοποιείται μόνο PIN.</p>'}
+ <p class="err" id="lk-err"></p><div class="fa" style="position:static"><button class="btn ghost" data-ovx>Άκυρο</button><button class="btn pri" data-lkset>Ενεργοποίηση</button></div>`;
+ $('#ov').classList.add('on')}
+async function checkCur(){const cfg=lockCfg(),v=$('#lk-cur').value;if(cfg&&await hashPin(v,cfg.salt)===cfg.hash)return true;$('#lk-err').textContent='Λάθος τρέχον PIN.';return false}
+async function lockSet(){const a=$('#lk-p1').value,b=$('#lk-p2').value;if(!/^\d{4,6}$/.test(a)){$('#lk-err').textContent='Το PIN πρέπει να έχει 4 έως 6 ψηφία.';return}if(a!==b){$('#lk-err').textContent='Τα δύο PIN δεν ταιριάζουν.';return}
+ const salt=b64(crypto.getRandomValues(new Uint8Array(16))),cfg={len:a.length,salt,hash:await hashPin(a,salt),cred:null,fails:0};
+ if($('#lk-bio')?.checked){try{cfg.cred=await bioRegister()}catch(e){toast('Το δακτυλικό δεν ενεργοποιήθηκε· ισχύει μόνο το PIN')}}
+ setLockCfg(cfg);$('#ov').classList.remove('on');toast('Το κλείδωμα ενεργοποιήθηκε')}
 /* ---------- render ---------- */
 function render(){const r=$('#root');if(!$('#app'))r.innerHTML=(demo?`<div class="banner"><div>Λειτουργία επίδειξης με ενδεικτικά δεδομένα. Συμπληρώστε τις ρυθμίσεις Firebase για πραγματική αποθήκευση.</div></div>`:'')+`<div class="app" id="app"><aside class="lp" id="lp"></aside><section class="card dp" id="dp"></section></div>`;
  const keepQ=document.activeElement&&document.activeElement.id==='q',pos=keepQ?$('#q').selectionStart:0;
@@ -363,11 +413,16 @@ document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)r
  else if(t.dataset.rep!==undefined){const hf=t.closest('.hf'),yes=t.dataset.rep==='1';hf.querySelectorAll('[data-rep]').forEach(b=>b.setAttribute('aria-checked',(b.dataset.rep==='1')===yes));hf.querySelector('.repf').hidden=!yes;if(yes)hf.querySelector('.h-law').focus()}
  else if(t.id==='pgo'){const p=parseSummons($('#ptx').value);draft={...collect(),...p};delete draft.dateRaw;$('#dp').innerHTML=editor();live();toast('Ελέγξτε τα πεδία πριν την αποθήκευση')}
  else if(t.id==='xcsv')exportCSV();else if(t.id==='xjson')exportJSON();else if(t.id==='ijson')$('#ifile').click();
+ else if(t.dataset.pin!==undefined)pinKey(t.dataset.pin);else if(t.dataset.pindel!==undefined){pinBuf=pinBuf.slice(0,-1);drawLock()}else if(t.dataset.bio!==undefined)tryBio();else if(t.dataset.forgot!==undefined)forgotPin();
+ else if(t.id==='lockset')openLockSettings();else if(t.dataset.lkset!==undefined)lockSet();
+ else if(t.dataset.lkoff!==undefined)checkCur().then(ok=>{if(ok){setLockCfg(null);$('#ov').classList.remove('on');toast('Το κλείδωμα απενεργοποιήθηκε')}});
+ else if(t.dataset.lkchange!==undefined)checkCur().then(ok=>{if(ok){setLockCfg(null);openLockSettings()}});
+ else if(t.dataset.lkbio!==undefined)checkCur().then(async ok=>{if(!ok)return;const c=lockCfg();if(c.cred)c.cred=null;else{try{c.cred=await bioRegister()}catch(e){toast('Δεν ενεργοποιήθηκε');return}}setLockCfg(c);openLockSettings();toast('Αποθηκεύτηκε')});
  else if(t.id==='logout')store.logout();else if(t.id==='login')store.login()});
 document.addEventListener('input',e=>{e.target.classList.remove('bad');if(e.target.id==='q'){q=e.target.value;$('#list').innerHTML=list();return}if(e.target.dataset.fmt)fmt(e.target,e);if(e.target.id==='f-cn'){const p=P.find(x=>x.full===e.target.value.trim());if(p)$('#f-label').value=p.abbr}if(e.target.closest('#frm'))live()});
 document.addEventListener('change',e=>{if(e.target.id==='ifile'&&e.target.files[0])importJSON(e.target.files[0])});
 document.addEventListener('submit',e=>{if(e.target.id==='frm')submit(e)});
-document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#ov').classList.remove('on')});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!locked)$('#ov').classList.remove('on')});
 $('#ov').addEventListener('click',e=>{if(e.target.id==='ov')$('#ov').classList.remove('on')});
 setInterval(()=>{if(view!=='edit')render()},60*60*1000);
 
@@ -376,11 +431,11 @@ function onData(list,meta){C=list.map(upgrade);if(!sel){const up=C.filter(c=>eff
  if(view==='edit'){$('#lp')?$('#lp').innerHTML=left():render()}else render();
  const s=$('#sync');if(s&&meta)s.textContent=meta.hasPendingWrites?'· Εκκρεμεί συγχρονισμός':meta.fromCache?'· Χωρίς σύνδεση, τοπικά δεδομένα':'· Συγχρονισμένο'}
 function seedPresets(){const m={};C.forEach(c=>{if(c.courtName&&c.label)m[c.courtName]=c.label});P=Object.entries(m).map(([full,abbr])=>({full,abbr}));if(P.length)store.savePresets(P).catch(()=>{})}
-if(demo){store=demoStore();store.subscribe(onData);store.onPresets(l=>P=l);store.onStores(l=>S=l)}
+if(demo){store=demoStore();store.subscribe(onData);lockNow();store.onPresets(l=>P=l);store.onStores(l=>S=l)}
 else{try{store=await firebaseStore();let unsub=null;
  store.onUser(u=>{user=u;if(unsub){unsub();unsub=null}
   if(!u){$('#root').innerHTML=`<div class="card login"><h1>Δικαστικό ημερολόγιο</h1><p>Συνδεθείτε με τον λογαριασμό σας Google για να δείτε τις κλήσεις σας. Τα δεδομένα συγχρονίζονται σε κινητό και υπολογιστή.</p><button class="btn pri" id="login">Σύνδεση με Google</button></div>`;return}
-  $('#root').innerHTML='';const u1=store.subscribe(onData),u2=store.onPresets(l=>{P=l??[];if(l===null&&C.length)seedPresets();if($('#tags'))$('#tags').innerHTML=tags()}),u3=store.onStores(l=>{S=l??[];if(l===null&&C.length){S=[...new Set(C.map(c=>c.court).filter(Boolean))].sort();if(S.length)store.saveStores(S).catch(()=>{})}if($('#stags'))$('#stags').innerHTML=stags()});unsub=()=>{u1();u2();u3()}})}
+  $('#root').innerHTML='';lockNow();const u1=store.subscribe(onData),u2=store.onPresets(l=>{P=l??[];if(l===null&&C.length)seedPresets();if($('#tags'))$('#tags').innerHTML=tags()}),u3=store.onStores(l=>{S=l??[];if(l===null&&C.length){S=[...new Set(C.map(c=>c.court).filter(Boolean))].sort();if(S.length)store.saveStores(S).catch(()=>{})}if($('#stags'))$('#stags').innerHTML=stags()});unsub=()=>{u1();u2();u3()}})}
  catch(e){$('#root').innerHTML=`<div class="card login"><h1>Σφάλμα φόρτωσης</h1><p>Δεν φορτώθηκε το Firebase. Ελέγξτε τη σύνδεση στο διαδίκτυο και τις ρυθμίσεις στην αρχή του αρχείου.</p><p class="sm mut">${esc(e.message)}</p></div>`}}
 </script>
 </body>
