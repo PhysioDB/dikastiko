@@ -151,17 +151,20 @@ function autoAbbr(dept,court){const D=(dept||'').toUpperCase(),Cc=(court||'').to
 /* data shape (v2) + conversion of entries saved by the first version */
 const hearing=(o={})=>({date:o.date||'',pinakio:o.pinakio||'',rep:!!o.rep,lawyer:o.lawyer||'',cost:o.cost||'',comments:o.comments||''});
 const blank=()=>({id:'',v:3,court:'',gad:'',klisi1:'',klisi2:'',courtName:'',label:'',room:'',floor:'',date:'',time:'',witnesses:[],defendants:[],defWitnesses:[],offence:'',offenceDetails:'',first:hearing(),postponements:[]});
-function upgrade(c){if(c.v>=2)return{...blank(),...c,v:3,first:hearing(c.first),postponements:arr(c.postponements).map(hearing)};
+function upgrade(c){if(c.v>=2)return chrono({...blank(),...c,v:3,first:hearing(c.first),postponements:arr(c.postponements).map(hearing)});
  const n=blank();n.id=c.id;n.court=c.court||'';n.gad=c.gad||'';
  const k=String(c.klisi||'').trim().split(/\s+/);n.klisi1=k.shift()||'';n.klisi2=k.join(' ');
  n.courtName=c.dept||'';n.label=c.label||(c.dept?autoAbbr(c.dept,c.court):'');
  const r=String(c.room||'').split(',');n.room=(r.shift()||'').trim();n.floor=r.join(',').trim();
  n.date=c.date||'';n.time=c.time||'';n.witnesses=arr(c.witnesses);n.defendants=arr(c.defendants);n.defWitnesses=arr(c.defWitnesses);n.offence=c.offence||'';
  n.first=hearing({pinakio:c.pinakio,rep:!!c.cost,cost:c.cost,comments:[c.comments,c.hearingNotes].filter(Boolean).join('\n')});
- n.postponements=arr(c.postponements).map(p=>hearing({date:p.date,comments:p.reason}));if(c.createdAt)n.createdAt=c.createdAt;return n}
+ n.postponements=arr(c.postponements).map(p=>hearing({date:p.date,comments:p.reason}));if(c.createdAt)n.createdAt=c.createdAt;return chrono(n)}
 const hearings=c=>[{...c.first,date:c.date}].concat(c.postponements);
-const eff=c=>{const p=c.postponements.map(x=>x.date).filter(Boolean).sort();return p.length?p[p.length-1]:(c.date||'')};
-const cur=c=>{const h=hearings(c).filter(x=>x.date);return h.sort((a,b)=>a.date.localeCompare(b.date))[h.length-1]||c.first};
+/* dates may be entered in any order: the earliest becomes the trial date, the rest postponements in order */
+function chrono(c){const H=hearings(c).map(hearing);const withD=H.filter(h=>h.date).sort((a,b)=>a.date.localeCompare(b.date)),noD=H.filter(h=>!h.date);const all=withD.concat(noD);
+ if(!all.length)return c;const f=all[0];return{...c,date:f.date,first:hearing({...f,date:''}),postponements:all.slice(1)}}
+const eff=c=>{const p=hearings(c).map(x=>x.date).filter(Boolean).sort();return p.length?p[p.length-1]:''};
+const cur=c=>{const e=eff(c);return hearings(c).filter(x=>x.date===e).pop()||c.first};
 const lab=c=>c.label||(c.courtName?autoAbbr(c.courtName,c.courtName):'')||'—';
 const title=c=>c.klisi2||'Χωρίς αριθμό κλήσης';
 const totalCost=c=>hearings(c).reduce((s,h)=>s+(h.rep?money(h.cost):0),0);
@@ -268,7 +271,7 @@ function editor(){const c=draft,isNew=!c.id;
  <div class="f"><label for="f-offence">Κατηγορία *</label><input id="f-offence" value="${esc(c.offence)}" placeholder="π.χ. Απάτη (άρθρο 386 ΠΚ)"></div>
  <div class="f"><label for="f-od">Στοιχεία κατηγορίας</label><textarea id="f-od" rows="5">${esc(c.offenceDetails)}</textarea></div>
  <div id="f-hs">${hearings(c).map(hform).join('')}</div><button type="button" class="btn" data-addh>+ Αναβολή</button>
- <p class="sm mut">Τα Days till μετρούν από την τελευταία ημερομηνία αναβολής. Τα πεδία με * είναι υποχρεωτικά.</p>
+ <p class="sm mut">Μπορείτε να γράψετε τις ημερομηνίες με οποιαδήποτε σειρά: με την αποθήκευση μπαίνουν χρονολογικά, η πιο παλιά γίνεται η ημερομηνία δίκης και οι επόμενες αναβολές. Τα Days till μετρούν από την πιο πρόσφατη. Τα πεδία με * είναι υποχρεωτικά.</p>
  <p class="err" id="ferr"></p><div class="fa"><button type="button" class="btn ghost" data-cancel>Άκυρο</button><button type="submit" class="btn pri">Αποθήκευση</button></div></form>`}
 function readH(el){const g=s=>(el.querySelector(s)?.value||'').trim();const raw=el.dataset.h==='0'?'':g('.h-date');
  return{raw,date:el.dataset.h==='0'?'':(parseDMY(raw)||''),pinakio:g('.h-pin'),rep:el.querySelector('[data-rep="1"]').getAttribute('aria-checked')==='true',lawyer:g('.h-law'),cost:g('.h-cost'),comments:g('.h-com')}}
@@ -280,7 +283,7 @@ function live(){if(!$('#f-date'))return;const c=collect();$('#f-date').classList
  $('#f-label').placeholder=c.courtName?autoAbbr(c.courtName,c.courtName):'π.χ. Α.ΤΡΙΜ.ΘΕΣΣ.';
  const ro=$('.h-date-ro');if(ro)ro.textContent=dmy(c.date)||'—';
  $$('#f-hs .hf').forEach((el,i)=>{const d=i?parseDMY(el.querySelector('.h-date').value):c.date;el.querySelector('.h-wd').textContent=d?wd(d):'—';if(i)el.querySelector('.h-date').classList.toggle('bad',el.querySelector('.h-date').value.length===10&&!d)});
- const e=eff(c);let h='';if(e)h+=`<span class="pill ${lvl(diff(e))}">Days till: ${days(diff(e))}${c.postponements.some(p=>p.date)?' (από αναβολή)':''}</span>`;
+ const e=eff(c);let h='';if(e)h+=`<span class="pill ${lvl(diff(e))}">Days till: ${days(diff(e))}${eff(c)!==c.date?' (τελευταία ημερομηνία)':''}</span>`;
  const cf=e&&c.time?C.filter(x=>x.id!==c.id&&eff(x)===e&&x.time===c.time):[];
  if(cf.length)h+=`<div class="alert" style="margin-top:8px"><span aria-hidden="true">⚠</span><div><b>Σύγκρουση:</b> στις ${dmy(e)} ${esc(c.time)} έχετε ήδη ${cf.map(x=>esc(title(x)+' · '+lab(x))).join(', ')}.</div></div>`;
  $('#f-live').innerHTML=h}
@@ -301,6 +304,7 @@ function submit(ev){ev.preventDefault();const c=collect(),errs=[];
  if(c.court&&!S.includes(c.court)){S=[...S,c.court].sort();store.saveStores(S).catch(()=>{})}
  if(c.courtName&&!P.some(t=>t.full===c.courtName&&t.abbr===c.label)){P=[...P.filter(t=>t.full!==c.courtName),{full:c.courtName,abbr:c.label}].sort((a,b)=>a.abbr.localeCompare(b.abbr));store.savePresets(P).catch(()=>{})}
  delete c.dateRaw;c.first=hearing({...c.first,date:''});c.postponements=c.postponements.map(p=>hearing(p));c.v=3;
+ const before=hearings(c).map(h=>h.date).join();Object.assign(c,chrono(c));if(hearings(c).map(h=>h.date).join()!==before)toast('Οι ημερομηνίες μπήκαν σε χρονολογική σειρά');
  if(!c.id)c.id=store.newId();sel=c.id;view='detail';draft=null;
  store.save(c).then(()=>{},e=>toast('Σφάλμα αποθήκευσης: '+(e.code||e.message)));toast(navigator.onLine?'Αποθηκεύτηκε':'Αποθηκεύτηκε τοπικά, θα συγχρονιστεί');render()}
 function parseSummons(raw){const t=raw.replace(/\s+/g,' ').trim(),c={};let m;
