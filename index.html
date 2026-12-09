@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#3b4cca">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<title>Δικαστικό ημερολόγιο</title>
+<title>Δικαστικές Κλήσεις</title>
 <meta name="claude:search" content="Ημερολόγιο δικασίμων με φάκελο υπόθεσης: μηνιαίο ημερολόγιο με συντομογραφίες δικαστηρίων, λίστα κλήσεων, πορεία αναβολών, επισήμανση συγκρούσεων. Σε λειτουργία επίδειξης με ενδεικτικά δεδομένα. Court docket calendar.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
@@ -26,6 +26,12 @@ h1,h2,h3{font-family:'Inter Tight',Inter,sans-serif;line-height:1.1;margin:0}
 .alert{display:flex;gap:12px;align-items:flex-start;background:var(--redS);color:#7a0020;border-radius:14px;padding:12px 16px;font-size:15px}.alert b{color:var(--red)}
 .mut{color:var(--mut)}.sm{font-size:13px}
 .lnk{border:0;background:none;color:var(--a);font-weight:600;padding:8px 0;min-height:44px}
+[hidden]{display:none!important}
+.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 14px}.g21{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:0 14px}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin:-4px 0 14px}.tag{display:inline-flex;align-items:stretch;border:1px solid var(--line);border-radius:99px;background:#fff;overflow:hidden}
+.tag button{border:0;background:none;font-size:13px;padding:5px 10px;min-height:34px;text-align:left}.tag button b{color:var(--a);margin-right:4px}.tag button:hover{background:var(--aS)}.tag .tx{padding:0 10px;color:var(--mut);border-left:1px solid var(--line)}
+.dh .sub{font-size:18px;font-weight:600;margin:4px 0 6px}
+@media(max-width:700px){.g3,.g21{grid-template-columns:1fr}.tag button{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
 /* layout */
 .app{display:grid;grid-template-columns:400px minmax(0,1fr);gap:16px;max-width:1280px;margin:0 auto;padding:16px max(3vw,12px);align-items:start}
 .lp{position:sticky;top:16px;display:grid;gap:12px;max-height:calc(100vh - 32px);overflow:auto;padding:2px 2px 8px}
@@ -144,11 +150,11 @@ function autoAbbr(dept,court){const D=(dept||'').toUpperCase(),Cc=(court||'').to
 
 /* data shape (v2) + conversion of entries saved by the first version */
 const hearing=(o={})=>({date:o.date||'',pinakio:o.pinakio||'',rep:!!o.rep,lawyer:o.lawyer||'',cost:o.cost||'',comments:o.comments||''});
-const blank=()=>({id:'',v:2,court:'',gad:'',klisi1:'',klisi2:'',label:'',room:'',floor:'',date:'',time:'',witnesses:[],defendants:[],defWitnesses:[],offence:'',first:hearing(),postponements:[]});
-function upgrade(c){if(c.v===2)return{...blank(),...c,first:hearing(c.first),postponements:arr(c.postponements).map(hearing)};
+const blank=()=>({id:'',v:3,court:'',gad:'',klisi1:'',klisi2:'',courtName:'',label:'',room:'',floor:'',date:'',time:'',witnesses:[],defendants:[],defWitnesses:[],offence:'',offenceDetails:'',first:hearing(),postponements:[]});
+function upgrade(c){if(c.v>=2)return{...blank(),...c,v:3,first:hearing(c.first),postponements:arr(c.postponements).map(hearing)};
  const n=blank();n.id=c.id;n.court=c.court||'';n.gad=c.gad||'';
  const k=String(c.klisi||'').trim().split(/\s+/);n.klisi1=k.shift()||'';n.klisi2=k.join(' ');
- n.label=c.label||(c.dept?autoAbbr(c.dept,c.court):'');
+ n.courtName=c.dept||'';n.label=c.label||(c.dept?autoAbbr(c.dept,c.court):'');
  const r=String(c.room||'').split(',');n.room=(r.shift()||'').trim();n.floor=r.join(',').trim();
  n.date=c.date||'';n.time=c.time||'';n.witnesses=arr(c.witnesses);n.defendants=arr(c.defendants);n.defWitnesses=arr(c.defWitnesses);n.offence=c.offence||'';
  n.first=hearing({pinakio:c.pinakio,rep:!!c.cost,cost:c.cost,comments:[c.comments,c.hearingNotes].filter(Boolean).join('\n')});
@@ -156,25 +162,26 @@ function upgrade(c){if(c.v===2)return{...blank(),...c,first:hearing(c.first),pos
 const hearings=c=>[{...c.first,date:c.date}].concat(c.postponements);
 const eff=c=>{const p=c.postponements.map(x=>x.date).filter(Boolean).sort();return p.length?p[p.length-1]:(c.date||'')};
 const cur=c=>{const h=hearings(c).filter(x=>x.date);return h.sort((a,b)=>a.date.localeCompare(b.date))[h.length-1]||c.first};
-const lab=c=>c.label||c.court.split(/\s+/).map(w=>w[0]).join('').slice(0,5)||'—';
+const lab=c=>c.label||(c.courtName?autoAbbr(c.courtName,c.courtName):'')||'—';
+const title=c=>c.klisi2||'Χωρίς αριθμό κλήσης';
 const totalCost=c=>hearings(c).reduce((s,h)=>s+(h.rep?money(h.cost):0),0);
 
 /* state */
-let C=[],sel=null,day=null,filt='up',q='',MY=new Date().getFullYear(),MM=new Date().getMonth(),view='detail',store=null,user=null,demo=!FIREBASE_CONFIG.apiKey;
+let P=[],S=[],C=[],sel=null,day=null,filt='up',q='',MY=new Date().getFullYear(),MM=new Date().getMonth(),view='detail',store=null,user=null,demo=!FIREBASE_CONFIG.apiKey;
 const slot=c=>eff(c)+'|'+(c.time||'');
 const conflictsOf=c=>c.time?C.filter(x=>x.id!==c.id&&slot(x)===slot(c)):[];
 function sugg(get){const n={};C.forEach(c=>[].concat(get(c)).forEach(v=>{if(v)n[v]=(n[v]||0)+1}));return Object.keys(n).sort((a,b)=>n[b]-n[a]||a.localeCompare(b))}
-const SUG={court:c=>c.court,label:c=>c.label,room:c=>c.room,floor:c=>c.floor,lawyer:c=>hearings(c).map(h=>h.lawyer)};
+const SUG={court:c=>c.court,courtName:c=>c.courtName,label:c=>c.label,room:c=>c.room,floor:c=>c.floor,lawyer:c=>hearings(c).map(h=>h.lawyer)};
 let tt;function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('on'),2200)}
 
 /* ---------- storage: Firebase or demo ---------- */
 function demoData(){const n=new Date(),add=k=>{const d=new Date(n);d.setDate(d.getDate()+k);return isoOf(d)},H=hearing;return[
-{id:'d1',v:2,court:'ΕΙΣΑΓΓΕΛΙΑ ΠΡΩΤΟΔΙΚΩΝ ΘΕΣΣΑΛΟΝΙΚΗΣ',gad:'4412/2022',klisi1:'8731/2025',klisi2:'Α22-114',label:"Δ' ΜΠΘ",room:'19',floor:'ΙΣΟΓΕΙΟ',date:add(2),time:'09:00',witnesses:['Παπαδόπουλος Ν.'],defendants:['Κ. Ιωάννου'],defWitnesses:[],offence:'Απάτη (άρθρο 386 ΠΚ)',first:H({pinakio:'14',rep:true,lawyer:'Μ. Οικονόμου',cost:'150',comments:'Να φέρω αντίγραφο της έκθεσης.'}),postponements:[]},
-{id:'d2',v:2,court:'ΕΙΣΑΓΓΕΛΙΑ ΠΡΩΤΟΔΙΚΩΝ ΘΕΣΣΑΛΟΝΙΚΗΣ',gad:'1093/2023',klisi1:'9120/2025',klisi2:'Α22-207',label:"Ε' ΜΠΘ",room:'12',floor:'Α΄ ΟΡΟΦΟΣ',date:add(-26),time:'09:00',witnesses:['Παπαδόπουλος Ν.','Γεωργίου Μ.'],defendants:['Α. Δημητρίου','Σ. Νικολάου'],defWitnesses:['Λ. Βασιλείου'],offence:'Σωματική βλάβη (άρθρο 308 ΠΚ)',first:H({date:add(-26),pinakio:'27',rep:true,lawyer:'Μ. Οικονόμου',cost:'100',comments:'Κώλυμα συνηγόρου, αναβολή.'}),postponements:[H({date:add(2),pinakio:'8'})]},
-{id:'d3',v:2,court:'ΕΦΕΤΕΙΟ ΘΕΣΣΑΛΟΝΙΚΗΣ',gad:'822/2021',klisi1:'301/2026',klisi2:'',label:'ΤΕΠΘ',room:'3',floor:'Β΄ ΟΡΟΦΟΣ',date:add(3),time:'10:30',witnesses:['Παπαδόπουλος Ν.'],defendants:['Ε. Χατζή'],defWitnesses:[],offence:'Ψευδής βεβαίωση',first:H({pinakio:'5'}),postponements:[]},
-{id:'d4',v:2,court:'ΕΙΣΑΓΓΕΛΙΑ ΠΡΩΤΟΔΙΚΩΝ ΘΕΣΣΑΛΟΝΙΚΗΣ',gad:'2290/2024',klisi1:'101/2026',klisi2:'Α22-033',label:"Β' ΜΠΘ",room:'7',floor:'ΙΣΟΓΕΙΟ',date:add(-70),time:'09:00',witnesses:['Παπαδόπουλος Ν.'],defendants:['Γ. Μαυρίδης'],defWitnesses:[],offence:'Απείθεια',first:H({pinakio:'33',comments:'Απεργία δικαστικών υπαλλήλων.'}),postponements:[H({date:add(-35),pinakio:'12',rep:true,lawyer:'Μ. Οικονόμου',cost:'80',comments:'Αλλαγή σύνθεσης.'}),H({date:add(9),pinakio:'4'})]},
-{id:'d5',v:2,court:'ΕΙΣΑΓΓΕΛΙΑ ΠΡΩΤΟΔΙΚΩΝ ΘΕΣΣΑΛΟΝΙΚΗΣ',gad:'77/2025',klisi1:'612/2026',klisi2:'',label:"Γ' ΜΠΘ",room:'19',floor:'ΙΣΟΓΕΙΟ',date:add(30),time:'09:00',witnesses:['Παπαδόπουλος Ν.'],defendants:['Ρ. Καραγιάννη'],defWitnesses:[],offence:'Παραβίαση οικογενειακής εστίας',first:H({pinakio:'18'}),postponements:[]}]}
-function demoStore(){let cb;const emit=()=>cb&&cb(C.slice());C=demoData();return{subscribe(f){cb=f;emit()},newId:()=>'d'+Date.now().toString(36),
+{id:'d1',v:3,offenceDetails:'Ζημία 2.400 € σε βάρος εταιρείας, Σεπτέμβριος 2022.',court:'ΕΙΣΑΓΓΕΛΙΑ ΠΡΩΤΟΔΙΚΩΝ ΘΕΣΣΑΛΟΝΙΚΗΣ',gad:'4412/2022',klisi1:'8731/2025',klisi2:'Α22-114',courtName:'Δ ΜΟΝΟΜΕΛΕΣ ΠΛΗΜΜΕΛΕΙΟΔΙΚΕΙΟ ΘΕΣΣΑΛΟΝΙΚΗΣ',label:"Δ' ΜΠΘ",room:'19',floor:'ΙΣΟΓΕΙΟ',date:add(2),time:'09:00',witnesses:['Παπαδόπουλος Ν.'],defendants:['Κ. Ιωάννου'],defWitnesses:[],offence:'Απάτη (άρθρο 386 ΠΚ)',first:H({pinakio:'14',rep:true,lawyer:'Μ. Οικονόμου',cost:'150',comments:'Να φέρω αντίγραφο της έκθεσης.'}),postponements:[]},
+{id:'d2',v:3,court:'ΕΙΣΑΓΓΕΛΙΑ ΠΡΩΤΟΔΙΚΩΝ ΘΕΣΣΑΛΟΝΙΚΗΣ',gad:'1093/2023',klisi1:'9120/2025',klisi2:'Α22-207',courtName:'Ε ΜΟΝΟΜΕΛΕΣ ΠΛΗΜΜΕΛΕΙΟΔΙΚΕΙΟ ΘΕΣΣΑΛΟΝΙΚΗΣ',label:"Ε' ΜΠΘ",room:'12',floor:'Α΄ ΟΡΟΦΟΣ',date:add(-26),time:'09:00',witnesses:['Παπαδόπουλος Ν.','Γεωργίου Μ.'],defendants:['Α. Δημητρίου','Σ. Νικολάου'],defWitnesses:['Λ. Βασιλείου'],offence:'Σωματική βλάβη (άρθρο 308 ΠΚ)',first:H({date:add(-26),pinakio:'27',rep:true,lawyer:'Μ. Οικονόμου',cost:'100',comments:'Κώλυμα συνηγόρου, αναβολή.'}),postponements:[H({date:add(2),pinakio:'8'})]},
+{id:'d3',v:3,court:'ΕΦΕΤΕΙΟ ΘΕΣΣΑΛΟΝΙΚΗΣ',gad:'822/2021',klisi1:'301/2026',klisi2:'',courtName:'ΤΡΙΜΕΛΕΣ ΕΦΕΤΕΙΟ ΠΛΗΜΜΕΛΗΜΑΤΩΝ ΘΕΣΣΑΛΟΝΙΚΗΣ',label:'ΤΕΠΘ',room:'3',floor:'Β΄ ΟΡΟΦΟΣ',date:add(3),time:'10:30',witnesses:['Παπαδόπουλος Ν.'],defendants:['Ε. Χατζή'],defWitnesses:[],offence:'Ψευδής βεβαίωση',first:H({pinakio:'5'}),postponements:[]},
+{id:'d4',v:3,court:'ΕΙΣΑΓΓΕΛΙΑ ΠΡΩΤΟΔΙΚΩΝ ΘΕΣΣΑΛΟΝΙΚΗΣ',gad:'2290/2024',klisi1:'101/2026',klisi2:'Α22-033',courtName:'Β ΜΟΝΟΜΕΛΕΣ ΠΛΗΜΜΕΛΕΙΟΔΙΚΕΙΟ ΘΕΣΣΑΛΟΝΙΚΗΣ',label:"Β' ΜΠΘ",room:'7',floor:'ΙΣΟΓΕΙΟ',date:add(-70),time:'09:00',witnesses:['Παπαδόπουλος Ν.'],defendants:['Γ. Μαυρίδης'],defWitnesses:[],offence:'Απείθεια',first:H({pinakio:'33',comments:'Απεργία δικαστικών υπαλλήλων.'}),postponements:[H({date:add(-35),pinakio:'12',rep:true,lawyer:'Μ. Οικονόμου',cost:'80',comments:'Αλλαγή σύνθεσης.'}),H({date:add(9),pinakio:'4'})]},
+{id:'d5',v:3,court:'ΕΙΣΑΓΓΕΛΙΑ ΠΡΩΤΟΔΙΚΩΝ ΘΕΣΣΑΛΟΝΙΚΗΣ',gad:'77/2025',klisi1:'612/2026',klisi2:'',courtName:'Γ ΜΟΝΟΜΕΛΕΣ ΠΛΗΜΜΕΛΕΙΟΔΙΚΕΙΟ ΘΕΣΣΑΛΟΝΙΚΗΣ',label:"Γ' ΜΠΘ",room:'19',floor:'ΙΣΟΓΕΙΟ',date:add(30),time:'09:00',witnesses:['Παπαδόπουλος Ν.'],defendants:['Ρ. Καραγιάννη'],defWitnesses:[],offence:'Παραβίαση οικογενειακής εστίας',first:H({pinakio:'18'}),postponements:[]}]}
+function demoStore(){let cb,pcb;const emit=()=>cb&&cb(C.slice());C=demoData();P=[{full:'Α ΤΡΙΜΕΛΕΣ ΠΛΗΜΜΕΛΕΙΟΔΙΚΕΙΟ ΘΕΣΣΑΛΟΝΙΚΗΣ',abbr:'Α.ΤΡΙΜ.ΘΕΣΣ.'}].concat(C.map(c=>({full:c.courtName,abbr:c.label})));S=[...new Set(C.map(c=>c.court))];return{subscribe(f){cb=f;emit()},onPresets(f){pcb=f;f(P)},savePresets(l){P=l;pcb&&pcb(P);return Promise.resolve()},onStores(f){f(S)},saveStores(l){S=l;return Promise.resolve()},newId:()=>'d'+Date.now().toString(36),
  save(c){const i=C.findIndex(x=>x.id===c.id);if(i>=0)C[i]=c;else C.push(c);emit();return Promise.resolve()},
  remove(id){C=C.filter(x=>x.id!==id);emit();return Promise.resolve()}}}
 async function firebaseStore(){
@@ -187,6 +194,10 @@ async function firebaseStore(){
   login:async()=>{const p=new A.GoogleAuthProvider();try{await A.signInWithPopup(auth,p)}catch(e){if(/popup-blocked|operation-not-supported/.test(e.code||''))await A.signInWithRedirect(auth,p);else toast('Η σύνδεση απέτυχε: '+(e.code||e.message))}},
   logout:()=>A.signOut(auth),onUser:f=>A.onAuthStateChanged(auth,f),
   subscribe(cb){return F.onSnapshot(col(),{includeMetadataChanges:true},s=>{cb(s.docs.map(d=>({...d.data(),id:d.id})),s.metadata)},e=>toast('Σφάλμα συγχρονισμού: '+e.code))},
+  onPresets(f){return F.onSnapshot(F.doc(db,'users',user.uid,'settings','courts'),s=>f(s.exists()?arr(s.data().list):null),()=>{})},
+  savePresets(l){return F.setDoc(F.doc(db,'users',user.uid,'settings','courts'),{list:l})},
+  onStores(f){return F.onSnapshot(F.doc(db,'users',user.uid,'settings','stores'),s=>f(s.exists()?arr(s.data().list):null),()=>{})},
+  saveStores(l){return F.setDoc(F.doc(db,'users',user.uid,'settings','stores'),{list:l})},
   newId:()=>F.doc(col()).id,
   save(c){const{id,...data}=c;data.updatedAt=F.serverTimestamp();if(!data.createdAt)data.createdAt=F.serverTimestamp();return F.setDoc(F.doc(col(),id),data)},
   remove(id){return F.deleteDoc(F.doc(col(),id))}}}
@@ -201,13 +212,13 @@ function month(){const st=(new Date(MY,MM,1).getDay()+6)%7,dim=new Date(MY,MM+1,
  return h+'</div></div>'}
 /* ---------- list ---------- */
 const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
-const hay=c=>norm([c.court,c.gad,c.klisi1,c.klisi2,c.label,c.room,c.floor,c.offence,...c.witnesses,...c.defendants,...c.defWitnesses,...hearings(c).flatMap(h=>[h.pinakio,h.lawyer,h.comments])].join(' '));
+const hay=c=>norm([c.court,c.courtName,c.offenceDetails,c.gad,c.klisi1,c.klisi2,c.label,c.room,c.floor,c.offence,...c.witnesses,...c.defendants,...c.defWitnesses,...hearings(c).flatMap(h=>[h.pinakio,h.lawyer,h.comments])].join(' '));
 function listItems(){let L=C.slice();if(q)L=L.filter(c=>hay(c).includes(norm(q)));
  if(day)L=L.filter(c=>eff(c)===day);else if(filt==='up')L=L.filter(c=>eff(c)&&diff(eff(c))>=0);else if(filt==='cf')L=L.filter(c=>conflictsOf(c).length&&diff(eff(c))>=0);else if(filt==='past')L=L.filter(c=>eff(c)&&diff(eff(c))<0);
  L.sort((a,b)=>slot(a).localeCompare(slot(b)));if(filt==='past'&&!day)L.reverse();return L}
 function list(){const L=listItems();return L.map(c=>{const e=eff(c),n=e?diff(e):0,cf=conflictsOf(c).length&&n>=0,p=cur(c).pinakio;
- return `<button class="li" data-id="${esc(c.id)}" aria-current="${sel===c.id}"><div class="d"><b>${e?e.slice(8):'–'}</b><span>${e?MON[+e.slice(5,7)-1].slice(0,3):''}</span></div><div><h4>${esc(lab(c))}${c.room?' · Αίθ. '+esc(c.room):''} ${cf?'<span class="conf">⚠ Σύγκρουση</span>':''}</h4><p>${e?DS[toD(e).getDay()]:''} ${esc(c.time)} · ΓΑΔ ${esc(c.gad||'—')}${p?' · Πιν. '+esc(p):''}</p><p>${e?`<span class="pill ${lvl(n)}">${days(n)}</span>`:''}</p></div></button>`}).join('')||`<p class="empty">${C.length?'Καμία κλήση με αυτά τα κριτήρια.':'Δεν υπάρχουν ακόμη κλήσεις. Πατήστε «+ Νέα».'}</p>`}
-function left(){return `<div class="card"><div class="lh"><h1>Υποθέσεις</h1><button class="btn pri" id="new">+ Νέα</button></div><div class="srch"><input type="search" id="q" placeholder="Αναζήτηση: ΓΑΔ, όνομα, πινάκιο…" value="${esc(q)}" aria-label="Αναζήτηση"></div>${month()}</div>
+ return `<button class="li" data-id="${esc(c.id)}" aria-current="${sel===c.id}"><div class="d"><b>${e?e.slice(8):'–'}</b><span>${e?MON[+e.slice(5,7)-1].slice(0,3):''}</span></div><div><h4>${esc(title(c))}${c.offence?' · '+esc(c.offence):''} ${cf?'<span class="conf">⚠ Σύγκρουση</span>':''}</h4><p>${esc(lab(c))} · ${e?DS[toD(e).getDay()]:''} ${esc(c.time)}${c.room?' · Αίθ. '+esc(c.room):''}${p?' · Πιν. '+esc(p):''}</p><p>${e?`<span class="pill ${lvl(n)}">${days(n)}</span>`:''}</p></div></button>`}).join('')||`<p class="empty">${C.length?'Καμία κλήση με αυτά τα κριτήρια.':'Δεν υπάρχουν ακόμη κλήσεις. Πατήστε «+ Νέα».'}</p>`}
+function left(){return `<div class="card"><div class="lh"><h1>Δικαστικές Κλήσεις</h1><button class="btn pri" id="new">+ Νέα</button></div><div class="srch"><input type="search" id="q" placeholder="Αναζήτηση: ΓΑΔ, όνομα, πινάκιο…" value="${esc(q)}" aria-label="Αναζήτηση"></div>${month()}</div>
  <div class="fl" id="fl">${[['up','Επερχόμενες'],['cf','Συγκρούσεις'],['past','Παρελθούσες'],['all','Όλες']].map(([k,l])=>`<button data-f="${k}" aria-pressed="${!day&&filt===k}">${l}</button>`).join('')}</div>
  ${day?`<p class="sm" style="margin:0 4px">Ημέρα ${dmy(day)}, ${wd(day)} · <button class="lnk" data-clearday style="min-height:0;padding:0">εμφάνιση όλων</button></p>`:''}
  <div class="card" id="list">${list()}</div>
@@ -220,13 +231,15 @@ function hcard(h,i,c,last){const n=h.date?diff(h.date):0,next=i===last&&n>=0,cf=
  <div class="hb"><span>Πινάκιο: <b>${esc(h.pinakio||'—')}</b></span><span>Εκπροσωπήθηκα: <b>${h.rep?'Ναι':'Όχι'}</b>${h.rep?` · ${esc(h.lawyer||'—')}${h.cost?' · '+eur(money(h.cost)):''}`:''}</span></div>${h.comments?`<p>${esc(h.comments)}</p>`:''}</div>`}
 function detail(){const c=C.find(x=>x.id===sel);if(!c)return `<p class="mut">Επιλέξτε υπόθεση από τη λίστα ή το ημερολόγιο.</p>`;
  const e=eff(c),cf=e&&diff(e)>=0?conflictsOf(c):[],H=hearings(c),tc=totalCost(c);
- return `<button class="btn back" data-back>‹ Υποθέσεις</button><div class="dh"><div><div class="k">${esc(c.court)}</div><h2>${esc(lab(c))} · ΓΑΔ ${esc(c.gad||'—')}</h2><div class="k">Κλήση ${esc([c.klisi1,c.klisi2].filter(Boolean).join(' ')||'—')} · Αίθουσα ${esc(c.room||'—')}${c.floor?', '+esc(c.floor):''}</div></div><div class="acts"><button class="btn" data-edit>Επεξεργασία</button><button class="btn" data-addpp>+ Αναβολή</button><button class="btn dan" data-del>Διαγραφή</button></div></div>
- ${cf.length?`<div class="alert" style="margin-top:16px"><span aria-hidden="true">⚠</span><div><b>Σύγκρουση</b> στις ${dmy(e)} ${esc(c.time)} με ${cf.map(x=>`<button class="lnk" data-id="${esc(x.id)}" style="min-height:0;padding:0">${esc(lab(x))} (ΓΑΔ ${esc(x.gad)})</button>`).join(', ')}.</div></div>`:''}
+ return `<button class="btn back" data-back>‹ Κλήσεις</button><div class="dh"><div><div class="k">${esc(c.court)}</div><h2>${esc(title(c))}</h2><div class="sub">${esc(c.offence||'—')}</div><div class="k">ΓΑΔ ${esc(c.gad||'—')} · Κλήση ${esc([c.klisi1,c.klisi2].filter(Boolean).join(' ')||'—')}<br>${esc(c.courtName||lab(c))} (${esc(lab(c))}) · Αίθουσα ${esc(c.room||'—')}${c.floor?', '+esc(c.floor):''}</div></div><div class="acts"><button class="btn" data-edit>Επεξεργασία</button><button class="btn" data-addpp>+ Αναβολή</button><button class="btn dan" data-del>Διαγραφή</button></div></div>
+ ${cf.length?`<div class="alert" style="margin-top:16px"><span aria-hidden="true">⚠</span><div><b>Σύγκρουση</b> στις ${dmy(e)} ${esc(c.time)} με ${cf.map(x=>`<button class="lnk" data-id="${esc(x.id)}" style="min-height:0;padding:0">${esc(title(x))} (${esc(lab(x))})</button>`).join(', ')}.</div></div>`:''}
  <div class="hl">${H.map((h,i)=>hcard(h,i,c,H.length-1)).join('')}</div>
  <div class="sec"><div class="box"><h5>Μάρτυρες</h5>${ul(c.witnesses)}</div><div class="box"><h5>Κατηγορούμενοι</h5>${ul(c.defendants)}</div><div class="box"><h5>Μάρτυρες υπεράσπισης κατηγορίας</h5>${ul(c.defWitnesses)}</div></div>
- <div class="sec"><div class="box" style="grid-column:1/-1"><h5>Κατηγορία</h5><p>${esc(c.offence)||'—'}</p></div>${tc?`<div class="box"><h5>Συνολικό κόστος εκπροσώπησης</h5><p>${eur(tc)}</p></div>`:''}</div>`}
+ <div class="sec"><div class="box" style="grid-column:1/-1"><h5>Στοιχεία κατηγορίας</h5><p>${esc(c.offenceDetails)||'—'}</p></div>${tc?`<div class="box"><h5>Συνολικό κόστος εκπροσώπησης</h5><p>${eur(tc)}</p></div>`:''}</div>`}
 /* ---------- editor ---------- */
 let draft=null;
+const stags=()=>S.length?S.map((t,i)=>`<span class="tag"><button type="button" data-stag="${i}">${esc(t)}</button><button type="button" class="tx" data-unstag="${i}" aria-label="Διαγραφή ετικέτας ${esc(t)}">×</button></span>`).join(''):'<span class="sm mut">Τα καταστήματα που αποθηκεύετε εμφανίζονται εδώ ως ετικέτες για γρήγορη επιλογή.</span>';
+const tags=()=>P.length?P.map((t,i)=>`<span class="tag"><button type="button" data-tag="${i}" title="${esc(t.full)}"><b>${esc(t.abbr)}</b> ${esc(t.full)}</button><button type="button" class="tx" data-untag="${i}" aria-label="Διαγραφή ετικέτας ${esc(t.abbr)}">×</button></span>`).join(''):'<span class="sm mut">Οι συνδυασμοί Δικαστηρίου και Συντομογραφίας που αποθηκεύετε εμφανίζονται εδώ ως ετικέτες για γρήγορη επιλογή.</span>';
 const dl=(k)=>`<datalist id="dl-${k}">${sugg(SUG[k]).map(v=>`<option value="${esc(v)}">`).join('')}</datalist>`;
 function ac(k,id,label,val,chips){return `<div class="f"><label for="${id}">${label}</label><input id="${id}" list="dl-${k}" autocomplete="off" value="${esc(val)}">${chips?`<div class="chips">${sugg(SUG[k]).slice(0,4).map(v=>`<button type="button" class="chip" data-fill="${id}" data-val="${esc(v)}">${esc(v)}</button>`).join('')}</div>`:''}</div>`}
 function multi(k,l,a){return `<div class="f"><label>${l}</label><div data-m="${k}">${(arr(a).length?arr(a):['']).map(v=>`<div class="ri"><input value="${esc(v)}" aria-label="${l}"><button type="button" class="x" data-rmrow aria-label="Αφαίρεση">×</button></div>`).join('')}</div><button type="button" class="lnk" data-addrow>+ Προσθήκη</button></div>`}
@@ -238,52 +251,62 @@ function hform(h,i){const first=i===0;
  <div class="g2 repf"${h.rep?'':' hidden'}><div class="f"><label>Ονοματεπώνυμο δικηγόρου</label><input class="h-law" list="dl-lawyer" autocomplete="off" value="${esc(h.lawyer)}"></div><div class="f"><label>Κόστος (€)</label><input class="h-cost" inputmode="decimal" value="${esc(h.cost)}"></div></div>
  <div class="f"><label>Σχόλια</label><textarea class="h-com" rows="2">${esc(h.comments)}</textarea></div></div>`}
 function editor(){const c=draft,isNew=!c.id;
- return `<button class="btn back" data-back>‹ Υποθέσεις</button><div class="dh"><h2>${isNew?'Νέα κλήση':'Επεξεργασία · ΓΑΔ '+esc(c.gad)}</h2></div>
+ return `<button class="btn back" data-back>‹ Κλήσεις</button><div class="dh"><h2>${isNew?'Νέα κλήση':'Επεξεργασία · '+esc(title(c))}</h2></div>
  ${isNew?`<details class="paste"><summary style="cursor:pointer;font-weight:600;min-height:32px">Επικόλληση κειμένου κλήσης για αυτόματη συμπλήρωση</summary><textarea id="ptx" aria-label="Κείμενο κλήσης"></textarea><button type="button" class="btn pri" id="pgo">Συμπλήρωση πεδίων</button></details>`:''}
- <form class="ed" id="frm" novalidate>${dl('court')}${dl('label')}${dl('room')}${dl('floor')}${dl('lawyer')}
- ${ac('court','f-court','Κατάστημα',c.court,true)}
- <div class="f"><label for="f-gad">ΓΑΔ</label><input id="f-gad" value="${esc(c.gad)}"></div>
- <div class="f"><label for="f-k1">Αριθμ. κλήσεως</label><div class="two"><input id="f-k1" value="${esc(c.klisi1)}" placeholder="π.χ. 8731/2025" aria-label="Αριθμ. κλήσεως, πρώτο μέρος"><input id="f-k2" value="${esc(c.klisi2)}" placeholder="π.χ. Α22-114" aria-label="Αριθμ. κλήσεως, δεύτερο μέρος"></div></div>
- ${ac('label','f-label',"Δικαστήριο (π.χ. Ε' ΜΠΘ), εμφανίζεται στο ημερολόγιο",c.label,true)}
+ <form class="ed" id="frm" novalidate>${dl('courtName')}${dl('court')}${dl('label')}${dl('room')}${dl('floor')}${dl('lawyer')}
+ <div class="f"><label for="f-court">Κατάστημα *</label><input id="f-court" list="dl-court" autocomplete="off" value="${esc(c.court)}" placeholder="π.χ. ΕΙΣΑΓΓΕΛΙΑ ΠΡΩΤΟΔΙΚΩΝ ΘΕΣΣΑΛΟΝΙΚΗΣ"></div>
+ <div class="tags" id="stags">${stags()}</div>
+ <div class="g3"><div class="f"><label for="f-gad">ΓΑΔ</label><input id="f-gad" value="${esc(c.gad)}"></div><div class="f"><label for="f-k1">Αριθμ. κλήσεως</label><input id="f-k1" value="${esc(c.klisi1)}" placeholder="π.χ. 8731/2025"></div><div class="f"><label for="f-k2">Αριθμ. κλήσεως (τίτλος) *</label><input id="f-k2" value="${esc(c.klisi2)}" placeholder="π.χ. Α20-234"></div></div>
+ <div class="g21"><div class="f"><label for="f-cn">Δικαστήριο *</label><input id="f-cn" list="dl-courtName" autocomplete="off" value="${esc(c.courtName)}" placeholder="π.χ. Α ΤΡΙΜΕΛΕΣ ΠΛΗΜΜΕΛΕΙΟΔΙΚΕΙΟ ΘΕΣΣΑΛΟΝΙΚΗΣ"></div><div class="f"><label for="f-label">Συντομογραφία</label><input id="f-label" list="dl-label" autocomplete="off" value="${esc(c.label)}" placeholder="${esc(c.courtName?autoAbbr(c.courtName,c.courtName):'π.χ. Α.ΤΡΙΜ.ΘΕΣΣ.')}"></div></div>
+ <div class="tags" id="tags">${tags()}</div>
  <div class="g2">${ac('room','f-room','Αίθουσα',c.room)}${ac('floor','f-floor','Όροφος',c.floor)}</div>
- <div class="g2"><div class="f"><label for="f-date">Ημερομηνία δίκης</label><input id="f-date" data-fmt="date" inputmode="numeric" placeholder="ηη/μμ/εεεε" maxlength="10" value="${dmy(c.date)}"></div>
- <div class="f"><label for="f-time">Ώρα δίκης</label><input id="f-time" data-fmt="time" inputmode="numeric" placeholder="09:00" maxlength="5" value="${esc(c.time)}"></div>
+ <div class="g2"><div class="f"><label for="f-date">Ημερομηνία δίκης *</label><input id="f-date" data-fmt="date" inputmode="numeric" placeholder="ηη/μμ/εεεε" maxlength="10" value="${dmy(c.date)}"></div>
+ <div class="f"><label for="f-time">Ώρα δίκης *</label><input id="f-time" data-fmt="time" inputmode="numeric" placeholder="09:00" maxlength="5" value="${esc(c.time)}"></div>
  <div class="f"><label>Ημέρα</label><output id="f-wd">${wd(c.date)||'—'}</output></div></div>
  <div id="f-live" class="live"></div>
- ${multi('witnesses','Μάρτυρας',c.witnesses)}${multi('defendants','Κατηγορούμενος/η',c.defendants)}${multi('defWitnesses','Μάρτυρας υπεράσπισης κατηγορίας',c.defWitnesses)}
- <div class="f"><label for="f-offence">Κατηγορία</label><textarea id="f-offence" rows="5">${esc(c.offence)}</textarea></div>
+ ${multi('witnesses','Μάρτυρας *',c.witnesses)}${multi('defendants','Κατηγορούμενος/η *',c.defendants)}${multi('defWitnesses','Μάρτυρας υπεράσπισης κατηγορίας',c.defWitnesses)}
+ <div class="f"><label for="f-offence">Κατηγορία *</label><input id="f-offence" value="${esc(c.offence)}" placeholder="π.χ. Απάτη (άρθρο 386 ΠΚ)"></div>
+ <div class="f"><label for="f-od">Στοιχεία κατηγορίας</label><textarea id="f-od" rows="5">${esc(c.offenceDetails)}</textarea></div>
  <div id="f-hs">${hearings(c).map(hform).join('')}</div><button type="button" class="btn" data-addh>+ Αναβολή</button>
- <p class="sm mut">Τα Days till μετρούν από την τελευταία ημερομηνία αναβολής.</p>
+ <p class="sm mut">Τα Days till μετρούν από την τελευταία ημερομηνία αναβολής. Τα πεδία με * είναι υποχρεωτικά.</p>
  <p class="err" id="ferr"></p><div class="fa"><button type="button" class="btn ghost" data-cancel>Άκυρο</button><button type="submit" class="btn pri">Αποθήκευση</button></div></form>`}
 function readH(el){const g=s=>(el.querySelector(s)?.value||'').trim();const raw=el.dataset.h==='0'?'':g('.h-date');
  return{raw,date:el.dataset.h==='0'?'':(parseDMY(raw)||''),pinakio:g('.h-pin'),rep:el.querySelector('[data-rep="1"]').getAttribute('aria-checked')==='true',lawyer:g('.h-law'),cost:g('.h-cost'),comments:g('.h-com')}}
 function collect(){const v=id=>($('#'+id)?.value||'').trim(),c={...draft};
- c.court=v('f-court');c.gad=v('f-gad');c.klisi1=v('f-k1');c.klisi2=v('f-k2');c.label=v('f-label');c.room=v('f-room');c.floor=v('f-floor');c.time=v('f-time');c.offence=v('f-offence');
+ c.court=v('f-court');c.courtName=v('f-cn');c.offenceDetails=v('f-od');c.gad=v('f-gad');c.klisi1=v('f-k1');c.klisi2=v('f-k2');c.label=v('f-label');c.room=v('f-room');c.floor=v('f-floor');c.time=v('f-time');c.offence=v('f-offence');
  $$('[data-m]').forEach(b=>c[b.dataset.m]=[...b.querySelectorAll('input')].map(i=>i.value.trim()).filter(Boolean));
  c.dateRaw=v('f-date');c.date=parseDMY(c.dateRaw)||'';const hs=$$('#f-hs .hf').map(readH);c.first=hs[0];c.postponements=hs.slice(1);return c}
 function live(){if(!$('#f-date'))return;const c=collect();$('#f-date').classList.toggle('bad',c.dateRaw.length===10&&!c.date);$('#f-wd').textContent=c.date?wd(c.date):'—';
+ $('#f-label').placeholder=c.courtName?autoAbbr(c.courtName,c.courtName):'π.χ. Α.ΤΡΙΜ.ΘΕΣΣ.';
  const ro=$('.h-date-ro');if(ro)ro.textContent=dmy(c.date)||'—';
  $$('#f-hs .hf').forEach((el,i)=>{const d=i?parseDMY(el.querySelector('.h-date').value):c.date;el.querySelector('.h-wd').textContent=d?wd(d):'—';if(i)el.querySelector('.h-date').classList.toggle('bad',el.querySelector('.h-date').value.length===10&&!d)});
  const e=eff(c);let h='';if(e)h+=`<span class="pill ${lvl(diff(e))}">Days till: ${days(diff(e))}${c.postponements.some(p=>p.date)?' (από αναβολή)':''}</span>`;
  const cf=e&&c.time?C.filter(x=>x.id!==c.id&&eff(x)===e&&x.time===c.time):[];
- if(cf.length)h+=`<div class="alert" style="margin-top:8px"><span aria-hidden="true">⚠</span><div><b>Σύγκρουση:</b> στις ${dmy(e)} ${esc(c.time)} έχετε ήδη ${cf.map(x=>esc(lab(x)+' · ΓΑΔ '+x.gad)).join(', ')}.</div></div>`;
+ if(cf.length)h+=`<div class="alert" style="margin-top:8px"><span aria-hidden="true">⚠</span><div><b>Σύγκρουση:</b> στις ${dmy(e)} ${esc(c.time)} έχετε ήδη ${cf.map(x=>esc(title(x)+' · '+lab(x))).join(', ')}.</div></div>`;
  $('#f-live').innerHTML=h}
 /* typing aids: 10122026 -> 10/12/2026, 0900 -> 09:00 */
 function fmt(el,ev){const kind=el.dataset.fmt;if(ev.inputType&&ev.inputType.startsWith('delete'))return;const d=el.value.replace(/\D/g,'');
  if(kind==='date'){const s=d.slice(0,8);el.value=s.length>4?s.slice(0,2)+'/'+s.slice(2,4)+'/'+s.slice(4):s.length>2?s.slice(0,2)+'/'+s.slice(2)+(s.length===4?'/':''):s+(s.length===2?'/':'')}
  else{let s=d.slice(0,4);if(s.length===1&&+s>2)s='0'+s;el.value=s.length>2?s.slice(0,2)+':'+s.slice(2):s+(s.length===2?':':'')}}
 function submit(ev){ev.preventDefault();const c=collect(),errs=[];
- if(!c.date)errs.push(c.dateRaw?'Μη έγκυρη ημερομηνία δίκης (ηη/μμ/εεεε).':'Συμπληρώστε ημερομηνία δίκης.');
+ $$('#frm .bad').forEach(x=>x.classList.remove('bad'));const miss=[];const need=(ok,el,name)=>{if(!ok){miss.push(name);[].concat(el).forEach(x=>x&&x.classList.add('bad'))}};
+ need(c.court,$('#f-court'),'Κατάστημα');need(c.klisi2,$('#f-k2'),'Αριθμ. κλήσεως (τίτλος)');need(c.courtName,$('#f-cn'),'Δικαστήριο');need(c.dateRaw,$('#f-date'),'Ημερομηνία δίκης');need(c.time,$('#f-time'),'Ώρα δίκης');
+ need(c.witnesses.length,[...$$('[data-m="witnesses"] input')],'Μάρτυρας');need(c.defendants.length,[...$$('[data-m="defendants"] input')],'Κατηγορούμενος/η');need(c.offence,$('#f-offence'),'Κατηγορία');
+ if(miss.length)errs.push('Συμπληρώστε: '+miss.join(', ')+'.');
+ if(c.dateRaw&&!c.date){errs.push('Μη έγκυρη ημερομηνία δίκης (ηη/μμ/εεεε).');$('#f-date').classList.add('bad')}
  if(c.time&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(c.time))errs.push('Η ώρα γράφεται ως 09:00.');
  c.postponements.forEach((p,i)=>{if(p.raw&&!p.date)errs.push('Μη έγκυρη ημερομηνία στην αναβολή '+(i+1)+'.');if(!p.raw)errs.push('Συμπληρώστε ημερομηνία στην αναβολή '+(i+1)+'.')});
- if(errs.length){$('#ferr').textContent=errs.join(' ');$('#ferr').scrollIntoView({block:'center'});return}
- delete c.dateRaw;c.first=hearing({...c.first,date:''});c.postponements=c.postponements.map(p=>hearing(p));c.v=2;
+ if(errs.length){$('#ferr').textContent=errs.join(' ');($('#frm .bad')||$('#ferr')).scrollIntoView({block:'center'});return}
+ if(!c.label)c.label=autoAbbr(c.courtName,c.courtName);
+ if(c.court&&!S.includes(c.court)){S=[...S,c.court].sort();store.saveStores(S).catch(()=>{})}
+ if(c.courtName&&!P.some(t=>t.full===c.courtName&&t.abbr===c.label)){P=[...P.filter(t=>t.full!==c.courtName),{full:c.courtName,abbr:c.label}].sort((a,b)=>a.abbr.localeCompare(b.abbr));store.savePresets(P).catch(()=>{})}
+ delete c.dateRaw;c.first=hearing({...c.first,date:''});c.postponements=c.postponements.map(p=>hearing(p));c.v=3;
  if(!c.id)c.id=store.newId();sel=c.id;view='detail';draft=null;
  store.save(c).then(()=>{},e=>toast('Σφάλμα αποθήκευσης: '+(e.code||e.message)));toast(navigator.onLine?'Αποθηκεύτηκε':'Αποθηκεύτηκε τοπικά, θα συγχρονιστεί');render()}
 function parseSummons(raw){const t=raw.replace(/\s+/g,' ').trim(),c={};let m;
  if(m=t.match(/ΕΛΛΗΝΙΚΗ ΔΗΜΟΚΡΑΤΙΑ\s+(.+?)\s+ΓΑΔ/i))c.court=m[1];if(m=t.match(/ΓΑΔ\s*:?\s*(\S+)/))c.gad=m[1];
  if(m=t.match(/Αριθμ\.?\s*Κλήσεως\s*:?\s*(.+?)(?=\s+[MΜ]\d+\b|\s+ΚΛΗΣΗ|$)/i)){const k=m[1].trim().split(/\s+/);c.klisi1=k.shift();c.klisi2=k.join(' ')}
- if(m=t.match(/στο\s+(.+?\s+(?:ΠΛΗΜΜΕΛΕΙΟΔΙΚΕΙΟ|ΚΑΚΟΥΡΓΙΟΔΙΚΕΙΟ|ΕΦΕΤΕΙΟ|ΠΡΩΤΟΔΙΚΕΙΟ|ΕΙΡΗΝΟΔΙΚΕΙΟ)\s+\S+)/))c.label=autoAbbr(m[1],m[1]);
+ if(m=t.match(/στο\s+(.+?\s+(?:ΠΛΗΜΜΕΛΕΙΟΔΙΚΕΙΟ|ΚΑΚΟΥΡΓΙΟΔΙΚΕΙΟ|ΕΦΕΤΕΙΟ|ΠΡΩΤΟΔΙΚΕΙΟ|ΕΙΡΗΝΟΔΙΚΕΙΟ)\s+[Α-ΩΆ-Ώ]+)/)){c.courtName=m[1];const pr=P.find(x=>x.full===m[1]);c.label=pr?pr.abbr:autoAbbr(m[1],m[1])}
  if(m=t.match(/ΑΙΘΟΥΣΑ\s+(.+?)\s*(?=\(|κατά\s+τη|$)/i)){const r=m[1].replace(/[,\s]+$/,'').split(',');c.room=r.shift().trim();c.floor=r.join(',').trim()}
  if(m=t.match(/συνεδρίαση?ς?\s+(?:του|της)?\s*(?:της\s+)?(\d{1,2}\/\d{1,2}\/\d{4})/i)||t.match(/(\d{1,2}\/\d{1,2}\/\d{4})/))c.date=parseDMY(m[1])||'';
  if(m=t.match(/ώρα\s+(\d{1,2})[:.](\d{2})/i))c.time=pad(+m[1])+':'+m[2];
@@ -293,9 +316,9 @@ function parseSummons(raw){const t=raw.replace(/\s+/g,' ').trim(),c={};let m;
  return c}
 /* ---------- export / import ---------- */
 function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
-function exportCSV(){const H=['Κατάστημα','ΓΑΔ','Αριθμ. κλήσεως','Δικαστήριο','Αίθουσα','Όροφος','Ημερομηνία δίκης','Ημέρα','Ώρα','Τρέχουσα δικάσιμος','Days till','Πινάκιο (τρέχον)','Μάρτυρες','Κατηγορούμενοι','Μάρτυρες υπεράσπισης','Κατηγορία','Δικάσιμοι και αναβολές','Συνολικό κόστος'];
+function exportCSV(){const H=['Κατάστημα','ΓΑΔ','Αριθμ. κλήσεως','Δικαστήριο','Συντομογραφία','Αίθουσα','Όροφος','Ημερομηνία δίκης','Ημέρα','Ώρα','Τρέχουσα δικάσιμος','Days till','Πινάκιο (τρέχον)','Μάρτυρες','Κατηγορούμενοι','Μάρτυρες υπεράσπισης','Κατηγορία','Στοιχεία κατηγορίας','Δικάσιμοι και αναβολές','Συνολικό κόστος'];
  const qq=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
- const rows=C.slice().sort((a,b)=>slot(a).localeCompare(slot(b))).map(c=>{const e=eff(c);return[c.court,c.gad,[c.klisi1,c.klisi2].filter(Boolean).join(' '),c.label,c.room,c.floor,dmy(c.date),wd(c.date),c.time,dmy(e),e?diff(e):'',cur(c).pinakio,c.witnesses.join('; '),c.defendants.join('; '),c.defWitnesses.join('; '),c.offence,
+ const rows=C.slice().sort((a,b)=>slot(a).localeCompare(slot(b))).map(c=>{const e=eff(c);return[c.court,c.gad,[c.klisi1,c.klisi2].filter(Boolean).join(' '),c.courtName,c.label,c.room,c.floor,dmy(c.date),wd(c.date),c.time,dmy(e),e?diff(e):'',cur(c).pinakio,c.witnesses.join('; '),c.defendants.join('; '),c.defWitnesses.join('; '),c.offence,c.offenceDetails,
   hearings(c).map(h=>[dmy(h.date),h.pinakio&&'πιν. '+h.pinakio,h.rep?'εκπρ.: '+(h.lawyer||'ναι')+(h.cost?' '+h.cost+'€':''):'χωρίς εκπρ.',h.comments].filter(Boolean).join(', ')).join(' | '),totalCost(c)||''].map(qq).join(';')});
  download('dikastiko-imerologio-'+today()+'.csv','﻿'+[H.map(qq).join(';'),...rows].join('\r\n'),'text/csv;charset=utf-8')}
 function exportJSON(){download('dikastiko-imerologio-'+today()+'.json',JSON.stringify(C.map(({createdAt,updatedAt,...c})=>c),null,1),'application/json')}
@@ -307,7 +330,7 @@ function render(){const r=$('#root');if(!$('#app'))r.innerHTML=(demo?`<div class
  $('#lp').innerHTML=left();if(keepQ){$('#q').focus();$('#q').setSelectionRange(pos,pos)}
  if(view==='edit'){if(!$('#frm'))$('#dp').innerHTML=editor()}else $('#dp').innerHTML=detail();live()}
 function openEditor(c){draft=JSON.parse(JSON.stringify(c));view='edit';$('#dp').innerHTML=editor();live();$('#app').classList.add('det');$('#dp').scrollIntoView({block:'start'})}
-function confirmDel(c){$('#ovc').innerHTML=`<h2 style="font-size:24px">Διαγραφή κλήσης;</h2><p>${esc(lab(c))} · ΓΑΔ ${esc(c.gad)} · ${dmy(eff(c))}</p><p class="sm mut">Η ενέργεια δεν αναιρείται.</p><div class="fa"><button class="btn ghost" data-ovx>Άκυρο</button><button class="btn dan" data-ovdel="${esc(c.id)}">Διαγραφή</button></div>`;$('#ov').classList.add('on')}
+function confirmDel(c){$('#ovc').innerHTML=`<h2 style="font-size:24px">Διαγραφή κλήσης;</h2><p>${esc(title(c))} · ${esc(lab(c))} · ${dmy(eff(c))}</p><p class="sm mut">Η ενέργεια δεν αναιρείται.</p><div class="fa"><button class="btn ghost" data-ovx>Άκυρο</button><button class="btn dan" data-ovdel="${esc(c.id)}">Διαγραφή</button></div>`;$('#ov').classList.add('on')}
 function addH(){const n=$$('#f-hs .hf').length;$('#f-hs').insertAdjacentHTML('beforeend',hform(hearing(),n));const el=$('#f-hs').lastElementChild;el.querySelector('.h-date').focus();live()}
 function renumber(){$$('#f-hs .hf').forEach((el,i)=>{el.dataset.h=i;if(i)el.querySelector('.hft b').textContent='Αναβολή '+i})}
 document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;const c=C.find(x=>x.id===sel);
@@ -327,13 +350,17 @@ document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)r
  else if(t.dataset.fill){const i=$('#'+t.dataset.fill);i.value=t.dataset.val;live()}
  else if(t.dataset.addrow!==undefined){const b=t.previousElementSibling;b.insertAdjacentHTML('beforeend',`<div class="ri"><input aria-label="Νέα εγγραφή"><button type="button" class="x" data-rmrow aria-label="Αφαίρεση">×</button></div>`);b.lastElementChild.querySelector('input').focus()}
  else if(t.dataset.rmrow!==undefined){t.parentElement.remove();live()}
+ else if(t.dataset.stag!==undefined){const v=S[+t.dataset.stag];if(v){$('#f-court').value=v;$('#f-court').classList.remove('bad')}}
+ else if(t.dataset.unstag!==undefined){S=S.filter((_,i)=>i!==+t.dataset.unstag);store.saveStores(S).catch(()=>{});$('#stags').innerHTML=stags()}
+ else if(t.dataset.tag!==undefined){const p=P[+t.dataset.tag];if(p){$('#f-cn').value=p.full;$('#f-label').value=p.abbr;$('#f-cn').classList.remove('bad');live()}}
+ else if(t.dataset.untag!==undefined){P=P.filter((_,i)=>i!==+t.dataset.untag);store.savePresets(P).catch(()=>{});$('#tags').innerHTML=tags()}
  else if(t.dataset.addh!==undefined)addH();
  else if(t.dataset.rmh!==undefined){t.closest('.hf').remove();renumber();live()}
  else if(t.dataset.rep!==undefined){const hf=t.closest('.hf'),yes=t.dataset.rep==='1';hf.querySelectorAll('[data-rep]').forEach(b=>b.setAttribute('aria-checked',(b.dataset.rep==='1')===yes));hf.querySelector('.repf').hidden=!yes;if(yes)hf.querySelector('.h-law').focus()}
  else if(t.id==='pgo'){const p=parseSummons($('#ptx').value);draft={...collect(),...p};delete draft.dateRaw;$('#dp').innerHTML=editor();live();toast('Ελέγξτε τα πεδία πριν την αποθήκευση')}
  else if(t.id==='xcsv')exportCSV();else if(t.id==='xjson')exportJSON();else if(t.id==='ijson')$('#ifile').click();
  else if(t.id==='logout')store.logout();else if(t.id==='login')store.login()});
-document.addEventListener('input',e=>{if(e.target.id==='q'){q=e.target.value;$('#list').innerHTML=list();return}if(e.target.dataset.fmt)fmt(e.target,e);if(e.target.closest('#frm'))live()});
+document.addEventListener('input',e=>{e.target.classList.remove('bad');if(e.target.id==='q'){q=e.target.value;$('#list').innerHTML=list();return}if(e.target.dataset.fmt)fmt(e.target,e);if(e.target.id==='f-cn'){const p=P.find(x=>x.full===e.target.value.trim());if(p)$('#f-label').value=p.abbr}if(e.target.closest('#frm'))live()});
 document.addEventListener('change',e=>{if(e.target.id==='ifile'&&e.target.files[0])importJSON(e.target.files[0])});
 document.addEventListener('submit',e=>{if(e.target.id==='frm')submit(e)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#ov').classList.remove('on')});
@@ -344,11 +371,12 @@ setInterval(()=>{if(view!=='edit')render()},60*60*1000);
 function onData(list,meta){C=list.map(upgrade);if(!sel){const up=C.filter(c=>eff(c)&&diff(eff(c))>=0).sort((a,b)=>slot(a).localeCompare(slot(b)));sel=up[0]?.id||null}
  if(view==='edit'){$('#lp')?$('#lp').innerHTML=left():render()}else render();
  const s=$('#sync');if(s&&meta)s.textContent=meta.hasPendingWrites?'· Εκκρεμεί συγχρονισμός':meta.fromCache?'· Χωρίς σύνδεση, τοπικά δεδομένα':'· Συγχρονισμένο'}
-if(demo){store=demoStore();store.subscribe(onData)}
+function seedPresets(){const m={};C.forEach(c=>{if(c.courtName&&c.label)m[c.courtName]=c.label});P=Object.entries(m).map(([full,abbr])=>({full,abbr}));if(P.length)store.savePresets(P).catch(()=>{})}
+if(demo){store=demoStore();store.subscribe(onData);store.onPresets(l=>P=l);store.onStores(l=>S=l)}
 else{try{store=await firebaseStore();let unsub=null;
  store.onUser(u=>{user=u;if(unsub){unsub();unsub=null}
   if(!u){$('#root').innerHTML=`<div class="card login"><h1>Δικαστικό ημερολόγιο</h1><p>Συνδεθείτε με τον λογαριασμό σας Google για να δείτε τις κλήσεις σας. Τα δεδομένα συγχρονίζονται σε κινητό και υπολογιστή.</p><button class="btn pri" id="login">Σύνδεση με Google</button></div>`;return}
-  $('#root').innerHTML='';unsub=store.subscribe(onData)})}
+  $('#root').innerHTML='';const u1=store.subscribe(onData),u2=store.onPresets(l=>{P=l??[];if(l===null&&C.length)seedPresets();if($('#tags'))$('#tags').innerHTML=tags()}),u3=store.onStores(l=>{S=l??[];if(l===null&&C.length){S=[...new Set(C.map(c=>c.court).filter(Boolean))].sort();if(S.length)store.saveStores(S).catch(()=>{})}if($('#stags'))$('#stags').innerHTML=stags()});unsub=()=>{u1();u2();u3()}})}
  catch(e){$('#root').innerHTML=`<div class="card login"><h1>Σφάλμα φόρτωσης</h1><p>Δεν φορτώθηκε το Firebase. Ελέγξτε τη σύνδεση στο διαδίκτυο και τις ρυθμίσεις στην αρχή του αρχείου.</p><p class="sm mut">${esc(e.message)}</p></div>`}}
 </script>
 </body>
